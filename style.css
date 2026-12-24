@@ -4,7 +4,7 @@
 body, h1, h2, p, ol { margin: 0 }
 header { background: #103f38; color: #fff; padding-top: env(safe-area-inset-top) }
 main,.bar { width: min(100%, 550px); margin: auto; padding: 0 16px }
-.bar,.section-title,.bar strong,.receive,footer { display:flex; align-items:center; justify-content:space-between; gap:9px }
+.bar,.section-title,.receive,footer { display:flex; align-items:center; justify-content:space-between; gap:9px }
 .bar { height:60px }
 .bar strong { font-size:21px; letter-spacing:-.6px }
 svg { fill:none;stroke:#80efd1;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round }

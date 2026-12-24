@@ -131,3 +131,22 @@ def clear_history(employee):
 
     status = write_journal(logging.INFO, f"{request_prefix(employee)} — История очищена")
     return True, status
+
+
+def transfer_frames():
+    """Один цикл передачи. Снимок файлов не меняется до остановки."""
+    records = []
+    for source, path in (("history", HISTORY_PATH), ("journal", JOURNAL_PATH)):
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except FileNotFoundError:
+            continue
+        records.extend((source, line) for line in lines if line)
+
+    count = len(records)
+    yield "Начало", {"type": "start", "total": count}
+    for number, (source, text) in enumerate(records, start=1):
+        yield f"Кусок {number} из {count}", {
+            "type": "part", "index": number, "total": count, "source": source, "text": text
+        }
+    yield "Конец", {"type": "end", "total": count}

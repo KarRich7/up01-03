@@ -1,4 +1,5 @@
 from getpass import getuser
+import json
 import tkinter as tk
 
 import raschet
@@ -42,6 +43,75 @@ def load_history():
         history_status.config(text=status)
 
 
+def qr_picture(frame, parent):
+    try:
+        import qrcode
+    except ImportError as error:
+        raise RuntimeError("Установите qrcode командой python -m pip install qrcode") from error
+
+    payload = json.dumps(frame, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4)
+    qr.add_data(payload, optimize=0)
+    try:
+        qr.make(fit=True)
+    except qrcode.exceptions.DataOverflowError as error:
+        raise ValueError("Запись слишком длинная для одного QR-кода") from error
+
+    matrix = qr.get_matrix()
+    size = len(matrix)
+    code = tk.PhotoImage(master=parent, width=size, height=size)
+    rows = ["{" + " ".join("#000000" if bit else "#ffffff" for bit in row) + "}" for row in matrix]
+    code.put(" ".join(rows))
+    return code.zoom(max(2, 400 // size))
+
+
+def transfer_to_phone():
+    try:
+        frames = tuple(raschet.transfer_frames())
+    except (OSError, UnicodeError):
+        history_status.config(text="Не удалось прочитать историю или журнал")
+        return
+
+    dialog = tk.Toplevel(window)
+    dialog.title("Контур — передача на телефон")
+    dialog.resizable(False, False)
+    dialog.transient(window)
+    dialog.configure(bg="white")
+    tk.Label(dialog, text="Передать на телефон", font=("Segoe UI", 15, "bold"), bg="white").pack(pady=(13, 1))
+    tk.Label(dialog, text="Код меняется каждые 2 секунды", font=("Segoe UI", 10), bg="white").pack()
+    blank = tk.PhotoImage(master=dialog, width=410, height=410)
+    image_label = tk.Label(dialog, bg="white", image=blank, borderwidth=0, width=410, height=410)
+    image_label.pack(padx=18, pady=(6, 2))
+    part_label = tk.Label(dialog, font=("Segoe UI", 15, "bold"), fg="#084f45", bg="white")
+    part_label.pack()
+    timer = None
+
+    def stop():
+        if timer is not None:
+            dialog.after_cancel(timer)
+        dialog.destroy()
+        transfer_button.config(state="normal")
+
+    def show_frame(index):
+        nonlocal timer
+        label, frame = frames[index]
+        try:
+            image = qr_picture(frame, dialog)
+        except (RuntimeError, ValueError) as error:
+            stop()
+            history_status.config(text=str(error))
+            return
+        image_label.config(image=image)
+        image_label.image = image
+        part_label.config(text=label)
+        timer = dialog.after(2000, show_frame, (index + 1) % len(frames))
+
+    transfer_button.config(state="disabled")
+    dialog.protocol("WM_DELETE_WINDOW", stop)
+    tk.Button(dialog, text="Остановить передачу", command=stop).pack(pady=(11, 16))
+    show_frame(0)
+
+
 window = tk.Tk()
 window.title("Строительная компания Контур")
 window.geometry("780x440")
@@ -72,6 +142,8 @@ calculate_button = tk.Button(buttons, text="Рассчитать", command=start
 calculate_button.pack(side="left", padx=4)
 clear_button = tk.Button(buttons, text="Очистить", command=clear_history)
 clear_button.pack(side="left", padx=4)
+transfer_button = tk.Button(buttons, text="Передать на телефон", command=transfer_to_phone)
+transfer_button.pack(side="left", padx=4)
 
 result_label = tk.Label(window, text="")
 result_label.pack()

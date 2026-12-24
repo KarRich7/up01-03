@@ -2,52 +2,94 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#133e38">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#103f38">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Контур">
+  <meta name="referrer" content="no-referrer">
   <title>Контур · Смета</title>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./jsQR.js"></script>
+  <script defer src="./app.js"></script>
 </head>
 <body>
 <header>
-  <div class="brand">
-    <svg viewBox="0 0 28 28" width="27" height="27" aria-hidden="true">
-      <path d="M3 25V9l11-6 11 6v16h-7V13l-4-2-4 2v12Z" stroke="#75e8ba" fill="none" stroke-width="2.3" stroke-linejoin="round"/>
-    </svg>
-    Контур
+  <div class="bar">
+    <strong><svg viewBox="0 0 32 32" width="29" height="29" aria-hidden="true"><path d="M3 28V12L16 4l13 8v16H18V16l-5-3v15Z"/></svg>Контур</strong>
+    <span class="version">v0.2.3_dev</span>
   </div>
-  <span class="version">$version</span>
 </header>
 <main>
-  <h1>Строка сметы</h1>
-  <form method="post" action="/request" autocomplete="off">
-    <div class="row">
-      <label>Работа
-        <input name="work" value="$work" list="works" placeholder="Название работы" maxlength="60">
-        <datalist id="works">$works</datalist>
-      </label>
-      <label>Объём
-        <input name="volume" value="$volume" inputmode="numeric" placeholder="Количество" maxlength="120">
-      </label>
-    </div>
-    <div class="row">
-      <label>Пометка
-        <input name="mark" value="$mark" list="marks" placeholder="обычно" maxlength="40">
-        <datalist id="marks"><option value="обычно"></option><option value="высотные"></option></datalist>
-      </label>
-      <label>Сотрудник
-        <input name="employee" value="$employee" placeholder="Имя или фамилия" maxlength="72">
-      </label>
-    </div>
-    <div class="actions">
-      <button type="submit" name="action" value="calculate">Рассчитать</button>
-      <button type="submit" name="action" value="clear" class="secondary">Очистить</button>
-    </div>
-  </form>
-  $message
-  <section>
-    <div class="section-title"><h2>История</h2>$journal_link</div>
-    $history
+  <p id="storage-warning" class="warning" hidden>Браузер запретил сохранение. Откройте страницу в обычной вкладке и разрешите хранение данных.</p>
+  <section id="calculator">
+    <h1>Строка сметы</h1>
+    <form autocomplete="off" id="calc">
+      <div class="fields">
+        <label>Работа
+          <input name="work" list="works" placeholder="Например, Кладка" maxlength="60" value="Кладка">
+          <datalist id="works"></datalist>
+        </label>
+        <label>Объём
+          <input name="volume" inputmode="numeric" placeholder="Количество" maxlength="120" value="10">
+        </label>
+        <label>Пометка
+          <input name="mark" list="marks" placeholder="обычно" maxlength="40" value="обычно">
+          <datalist id="marks"><option value="обычно"></option><option value="высотные"></option></datalist>
+        </label>
+        <label>Сотрудник
+          <input name="employee" placeholder="Имя или фамилия" maxlength="72">
+        </label>
+      </div>
+      <div class="actions">
+        <button type="submit">Рассчитать</button>
+        <button type="button" class="light" id="clear">Очистить</button>
+      </div>
+      <output role="status" id="result" hidden></output>
+    </form>
+    <button class="receive" id="receive">
+      <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M4 12h16M8 8h1m6 0h1m-8 8h1m6 0h1"/></svg>
+      Принять с компьютера
+    </button>
+    <div class="section-title"><h2>История</h2><button class="link" id="open-log">Журнал</button></div>
+    <p class="empty" id="empty">История пуста</p>
+    <ol id="history"></ol>
   </section>
+  <section id="journal" hidden>
+    <div class="section-title"><h1>Журнал</h1><button class="link" id="back">К расчёту</button></div>
+    <p class="empty" id="no-log">Записей пока нет</p>
+    <ol id="entries"></ol>
+  </section>
+  <section id="scanner" hidden>
+    <div class="section-title"><h1>Приём с ПК</h1><button class="link" id="stop">Отменить</button></div>
+    <p>Наведите камеру на QR-код в окне «Передать на телефон». Держите весь код в кадре до конца передачи.</p>
+    <video id="camera" autoplay muted playsinline></video>
+    <canvas id="canvas" hidden></canvas>
+    <h2 id="progress" aria-live="polite">Ждём начало</h2>
+    <progress id="meter" value="0" max="1"></progress>
+    <p id="count"></p>
+    <p id="notice"></p>
+    <div id="confirm" hidden>
+      <p>Заменить историю и журнал телефона записями компьютера?</p>
+      <button id="replace">Заменить и сохранить</button>
+    </div>
+    <button class="light" id="retry" hidden>Открыть камеру снова</button>
+    <label class="picker">Считать QR-коды с фотографий
+      <input type="file" id="photos" accept="image/*" multiple>
+    </label>
+  </section>
+  <footer>
+    <span id="offline"></span>
+    <button class="link" id="help-open">Как открыть на телефоне</button>
+    <div id="help" hidden>
+      <p>Android: в меню Chrome выберите «Добавить на главный экран». На iPhone откройте страницу в Safari и нажмите «Поделиться» → «На экран Домой».</p>
+      <p>Для работы без сети один раз откройте приложение с ярлыка при подключённом интернете. Дождитесь сообщения о доступности без сети. Сохраняйте расчёты и принимайте коды в одном и том же браузере или приложении.</p>
+      <p>История и журнал хранятся на этом устройстве. После удаления данных сайта или выхода из приватного режима они могут исчезнуть.</p>
+    </div>
+  </footer>
 </main>
+<noscript>Для расчёта включите JavaScript в браузере.</noscript>
 </body>
 </html>

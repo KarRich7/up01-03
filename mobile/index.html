@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#133e38">
+  <title>Контур · Смета</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 28 28" width="27" height="27" aria-hidden="true">
+      <path d="M3 25V9l11-6 11 6v16h-7V13l-4-2-4 2v12Z" stroke="#75e8ba" fill="none" stroke-width="2.3" stroke-linejoin="round"/>
+    </svg>
+    Контур
+  </div>
+  <span class="version">$version</span>
+</header>
+<main>
+  <h1>Строка сметы</h1>
+  <form method="post" action="/request" autocomplete="off">
+    <div class="row">
+      <label>Работа
+        <input name="work" value="$work" list="works" placeholder="Название работы" maxlength="60">
+        <datalist id="works">$works</datalist>
+      </label>
+      <label>Объём
+        <input name="volume" value="$volume" inputmode="numeric" placeholder="Количество" maxlength="120">
+      </label>
+    </div>
+    <div class="row">
+      <label>Пометка
+        <input name="mark" value="$mark" list="marks" placeholder="обычно" maxlength="40">
+        <datalist id="marks"><option value="обычно"></option><option value="высотные"></option></datalist>
+      </label>
+      <label>Сотрудник
+        <input name="employee" value="$employee" placeholder="Имя или фамилия" maxlength="72">
+      </label>
+    </div>
+    <div class="actions">
+      <button type="submit" name="action" value="calculate">Рассчитать</button>
+      <button type="submit" name="action" value="clear" class="secondary">Очистить</button>
+    </div>
+  </form>
+  $message
+  <section>
+    <div class="section-title"><h2>История</h2>$journal_link</div>
+    $history
+  </section>
+</main>
+</body>
+</html>

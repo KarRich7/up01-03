@@ -5,22 +5,14 @@ from pathlib import Path
 import re
 import sys
 
+from spravochnik import REFERENCE
+
 
 PROGRAM_PATH = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve()
 HISTORY_PATH = PROGRAM_PATH.with_name("Высотин_03_история.txt")
 JOURNAL_PATH = PROGRAM_PATH.with_name("Высотин_03_журнал.txt")
 OLD_EMPTY_EMPLOYEE = re.compile(r"^(\d{2}:\d{2}), [ \t]*, ")
 
-REFERENCE = {
-    "rates": {
-        "Кладка": 2800,
-        "Монолит": 4500,
-        "Кровля": 1900,
-        "Фасад": 3200,
-        "Благоустройство": 900,
-    },
-    "height_multiplier": 2,
-}
 
 journal = logging.Logger("contour", level=logging.INFO)
 journal_file = logging.FileHandler(JOURNAL_PATH, mode="a", encoding="utf-8", delay=True)

@@ -17,21 +17,56 @@ FORM = Template((ROOT / "index.html").read_text(encoding="utf-8"))
 CSS = (ROOT / "style.css").read_bytes()
 
 
-JOURNAL_LINK = ""
-history = []
+JOURNAL_LINK = '<a href="/journal">Журнал</a>'
+DATA = ROOT / "data"
+HISTORY_PATH = DATA / "history.txt"
+JOURNAL_PATH = DATA / "journal.txt"
+
+
+def read_lines(path):
+    try:
+        return path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return []
 
 
 def read_history():
-    return history
+    return read_lines(HISTORY_PATH)
 
 
 def record_request(line, accepted):
+    DATA.mkdir(exist_ok=True)
+    level = "[INFO]" if accepted else "[ERROR]"
     if accepted:
-        history.append(line)
+        with HISTORY_PATH.open("a", encoding="utf-8") as file:
+            file.write(line + "\n")
+    with JOURNAL_PATH.open("a", encoding="utf-8") as file:
+        file.write(f"{level} {line}\n")
 
 
 def clear_history(employee):
-    history.clear()
+    DATA.mkdir(exist_ok=True)
+    HISTORY_PATH.write_text("", encoding="utf-8")
+    timestamp = datetime.now().strftime("%H:%M")
+    prefix = f"{timestamp}, {employee}" if employee else timestamp
+    with JOURNAL_PATH.open("a", encoding="utf-8") as file:
+        file.write(f"[INFO] {prefix} — История очищена\n")
+
+
+def render_journal():
+    items = []
+    for line in read_lines(JOURNAL_PATH):
+        level, _, message = line.partition(" ")
+        style = "level" if level == "[INFO]" else "level denied"
+        items.append(f'<li><span class="{style}">{escape(level)}</span> {escape(message)}</li>')
+    body = '<ol class="log">' + "".join(items) + "</ol>" if items else "<p>Записей пока нет.</p>"
+    return (
+        '<!doctype html><html lang="ru"><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        '<title>Журнал</title><link rel="stylesheet" href="/style.css">'
+        f'<header><strong>Контур</strong><span class="version">{escape(VERSION)}</span></header>'
+        f'<main><h1>Журнал</h1>{body}<a href="/">К форме</a></main></html>'
+    )
 
 
 def calculate(work, volume, mark):
@@ -92,6 +127,8 @@ class RequestHandler(BaseHTTPRequestHandler):
             self.respond(render_form())
         elif path == "/style.css":
             self.respond(CSS, "text/css; charset=utf-8")
+        elif path == "/journal" and JOURNAL_LINK:
+            self.respond(render_journal())
         else:
             self.send_error(404)
 

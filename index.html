@@ -68,20 +68,34 @@
       <h1>Передача на телефон</h1>
       <button type="button" class="link" id="close-send">Закрыть</button>
     </div>
-    <p>На телефоне нажмите «Принять с компьютера» и наведите камеру на код.</p>
+    <div class="format-switch">
+      <button type="button" class="light" id="one-mode" aria-pressed="true">Один QR</button>
+      <button type="button" class="light" id="series-mode" aria-pressed="false">По частям</button>
+    </div>
+    <p id="send-tip"></p>
     <canvas id="send-code" aria-label="QR-код истории и журнала"></canvas>
     <h2 id="send-label" aria-live="polite"></h2>
     <p id="send-count"></p>
-    <div class="send-tools">
+    <button id="recent-send" class="link" hidden type="button">Только последний расчёт</button>
+    <div class="send-tools" id="extra-controls" hidden>
       <button class="light" type="button" id="previous-code">Назад</button>
       <button type="button" id="pause-send">Пауза</button>
       <button class="light" type="button" id="next-code">Вперёд</button>
     </div>
     <p id="send-speed"></p>
   </section>
+  <section id="import" hidden>
+    <h1>Записи с компьютера</h1>
+    <p id="import-count"></p>
+    <ol id="import-lines"></ol>
+    <p id="import-more"></p>
+    <p id="import-warning" hidden>На телефоне уже есть записи. При сохранении новая история и журнал заменят старые.</p>
+    <button type="button" id="import-save">Сохранить на телефоне</button>
+    <button type="button" id="import-cancel" class="light">Отменить</button>
+  </section>
   <section id="scanner" hidden>
     <div class="section-title"><h1>Приём с ПК</h1><button class="link" id="stop">Отменить</button></div>
-    <p>Наведите камеру на QR-код в окне «Передать на телефон». Держите весь код в кадре до конца передачи.</p>
+    <p>Наведите камеру на код с ПК. Для передачи по частям держите камеру до конца показа.</p>
     <video id="camera" autoplay muted playsinline></video>
     <canvas id="canvas" hidden></canvas>
     <h2 id="progress" aria-live="polite">Ждём начало</h2>

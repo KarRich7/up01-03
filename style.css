@@ -76,3 +76,14 @@ footer p { font-size:14px; margin-bottom:10px }
  .send-tools { gap:4px }
  .send-tools button {font-size:14px; padding:5px}
 }
+
+.format-switch {display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+.format-switch [aria-pressed=true] {color:white;background:var(--green)}
+#sender #send-code {width:min(100%, 490px, 55vh)}
+#sender #send-code[hidden] {display:none}
+#import ol {max-height:46vh;overflow:auto;margin:15px 0}
+#import p {margin:10px 0}
+#import button {display:block;width:100%;margin-top:10px}
+#import-warning {color:#893a13}
+#recent-send {display:block;margin:6px auto}
+#send-tip {max-width:470px;margin:auto}

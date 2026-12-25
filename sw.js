@@ -1,6 +1,6 @@
 const files = ["index.html", "style.css", "app.js", "jsQR.js", "jsQR-LICENSE.txt", "VERSION", "manifest.webmanifest", "qrcode.js", "send.js"];
 const prefix = 'contour-03-' + self.registration.scope;
-const current = prefix + '47feb0f47e';
+const current = prefix + 'fe8246be8f';
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(current);

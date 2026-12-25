@@ -49,7 +49,8 @@ def qr_picture(frame, parent):
     except ImportError as error:
         raise RuntimeError("Установите qrcode командой python -m pip install qrcode") from error
 
-    payload = json.dumps(frame, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    text = frame if isinstance(frame, str) else json.dumps(frame, ensure_ascii=False, separators=(",", ":"))
+    payload = text.encode("utf-8")
     qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4)
     qr.add_data(payload, optimize=0)
     try:
@@ -63,6 +64,31 @@ def qr_picture(frame, parent):
     rows = ["{" + " ".join("#000000" if bit else "#ffffff" for bit in row) + "}" for row in matrix]
     code.put(" ".join(rows))
     return code.zoom(max(2, 400 // size))
+
+
+def open_phone_site():
+    address = "https://karrich7.github.io/up01-03/"
+    popup = tk.Toplevel(window)
+    popup.withdraw()
+    popup.title("Открыть сайт на телефоне")
+    popup.transient(window)
+    popup.configure(bg="white")
+    popup.resizable(False, False)
+    try:
+        code = qr_picture(address, popup)
+    except (RuntimeError, ValueError) as error:
+        popup.destroy()
+        history_status.config(text=str(error))
+        return
+    tk.Label(popup, text="Откройте камеру телефона", font=("Segoe UI", 15, "bold"), bg="white").pack(pady=(15, 2))
+    tk.Label(popup, text="Наведите на код и нажмите на ссылку.", font=("Segoe UI", 11), bg="white").pack()
+    label = tk.Label(popup, image=code, bg="white", borderwidth=0)
+    label.image = code
+    label.pack(padx=16)
+    tk.Label(popup, text=address, bg="white", fg="#084f45", font=("Segoe UI", 11)).pack(pady=(1, 10))
+    tk.Button(popup, text="Закрыть", command=popup.destroy).pack(pady=(0, 15))
+    popup.bind("<Escape>", lambda event: popup.destroy())
+    popup.deiconify()
 
 
 def transfer_to_phone():
@@ -144,6 +170,8 @@ clear_button = tk.Button(buttons, text="Очистить", command=clear_history
 clear_button.pack(side="left", padx=4)
 transfer_button = tk.Button(buttons, text="Передать на телефон", command=transfer_to_phone)
 transfer_button.pack(side="left", padx=4)
+site_button = tk.Button(buttons, text="Открыть сайт на телефоне", command=open_phone_site)
+site_button.pack(side="left", padx=4)
 
 result_label = tk.Label(window, text="")
 result_label.pack()

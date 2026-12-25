@@ -28,7 +28,7 @@ function save(next) {
 }
 
 function show(name) {
-  for (const id of ["calculator", "scanner", "journal"]) $(id).hidden = name !== id;
+  for (const id of ["calculator", "scanner", "journal", "sender"]) $(id).hidden = name !== id;
   window.scrollTo(0, 0);
 }
 
@@ -105,7 +105,6 @@ $("clear").onclick = () => {
 
 $("open-log").onclick = () => show("journal");
 $("back").onclick = () => show("calculator");
-$("help-open").onclick = () => { $("help").hidden = !$("help").hidden; };
 for (const work of Object.keys(reference.rates)) $("works").append(new Option(work,work));
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey) || "null");

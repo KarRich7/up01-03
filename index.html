@@ -8,12 +8,13 @@
   <meta name="apple-mobile-web-app-title" content="Контур">
   <meta name="referrer" content="no-referrer">
   <title>Контур · Смета</title>
+  <link rel="icon" href="data:,">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="./icon-192.png">
-  <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="stylesheet" href="./style.css">
   <script defer src="./jsQR.js"></script>
+  <script defer src="./qrcode.js"></script>
   <script defer src="./app.js"></script>
+  <script defer src="./send.js"></script>
 </head>
 <body>
 <header>
@@ -49,10 +50,10 @@
       </div>
       <output role="status" id="result" hidden></output>
     </form>
-    <button class="receive" id="receive">
-      <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M4 12h16M8 8h1m6 0h1m-8 8h1m6 0h1"/></svg>
-      Принять с компьютера
-    </button>
+    <div class="transfer-buttons">
+      <button type="button" class="receive" id="send">Передать на телефон</button>
+      <button type="button" class="receive" id="receive">Принять с компьютера</button>
+    </div>
     <div class="section-title"><h2>История</h2><button class="link" id="open-log">Журнал</button></div>
     <p class="empty" id="empty">История пуста</p>
     <ol id="history"></ol>
@@ -61,6 +62,22 @@
     <div class="section-title"><h1>Журнал</h1><button class="link" id="back">К расчёту</button></div>
     <p class="empty" id="no-log">Записей пока нет</p>
     <ol id="entries"></ol>
+  </section>
+  <section id="sender" hidden>
+    <div class="section-title">
+      <h1>Передача на телефон</h1>
+      <button type="button" class="link" id="close-send">Закрыть</button>
+    </div>
+    <p>На телефоне нажмите «Принять с компьютера» и наведите камеру на код.</p>
+    <canvas id="send-code" aria-label="QR-код истории и журнала"></canvas>
+    <h2 id="send-label" aria-live="polite"></h2>
+    <p id="send-count"></p>
+    <div class="send-tools">
+      <button class="light" type="button" id="previous-code">Назад</button>
+      <button type="button" id="pause-send">Пауза</button>
+      <button class="light" type="button" id="next-code">Вперёд</button>
+    </div>
+    <p id="send-speed"></p>
   </section>
   <section id="scanner" hidden>
     <div class="section-title"><h1>Приём с ПК</h1><button class="link" id="stop">Отменить</button></div>
@@ -82,11 +99,15 @@
   </section>
   <footer>
     <span id="offline"></span>
-    <button class="link" id="help-open">Как открыть на телефоне</button>
+    <button class="link" id="help-open" aria-expanded="false" aria-controls="help">Открыть на телефоне</button>
     <div id="help" hidden>
-      <p>Android: в меню Chrome выберите «Добавить на главный экран». На iPhone откройте страницу в Safari и нажмите «Поделиться» → «На экран Домой».</p>
-      <p>Для работы без сети один раз откройте приложение с ярлыка при подключённом интернете. Дождитесь сообщения о доступности без сети. Сохраняйте расчёты и принимайте коды в одном и том же браузере или приложении.</p>
-      <p>История и журнал хранятся на этом устройстве. После удаления данных сайта или выхода из приватного режима они могут исчезнуть.</p>
+      <p>Откройте камеру телефона и наведите её на код.</p>
+      <canvas id="site-code" aria-label="QR-код для открытия сайта"></canvas>
+      <a id="site-link" href="https://karrich7.github.io/up01-03/">https://karrich7.github.io/up01-03/</a>
+      <p><b>Android:</b> Chrome → меню → «Добавить на главный экран».</p>
+      <p><b>iPhone:</b> Safari → «Поделиться» → «На экран Домой».</p>
+      <p>Чтобы работать без сети, впервые откройте ярлык с интернетом.</p>
+      <p>Здесь сохраняются расчёты и журнал. Не используйте режим инкогнито.</p>
     </div>
   </footer>
 </main>

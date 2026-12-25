@@ -56,6 +56,7 @@ function stopTransfer() {
 }
 
 function showPart(index) {
+  if (!transfer || !transfer.legacy) return;
   const frames = transfer.frames;
   clearTimeout(transfer.timer);
   transfer.index = (index + frames.length) % frames.length;
@@ -84,7 +85,7 @@ $("send").onclick = () => {
     return;
   }
   try {
-    transfer = {frames: buildFrames(records), index: 0, paused: false, timer: null,
+    transfer = {frames: buildFrames(records), snapshot: records, request: 0, legacy: false, index: 0, paused: false, timer: null,
       history: records.history.length, journal: records.journal.length};
   } catch (e) {
     message(e.message, true);
@@ -93,7 +94,7 @@ $("send").onclick = () => {
   showHelp(false);
   show("sender");
   $("close-send").focus({preventScroll:true});
-  showPart(0);
+  selectFormat(false);
 };
 $("pause-send").onclick = () => {
   transfer.paused = !transfer.paused;
@@ -111,8 +112,195 @@ document.addEventListener("keydown", event => {
 });
 window.addEventListener("pagehide", stopTransfer);
 document.addEventListener("visibilitychange", () => {
-  if (transfer && document.hidden) {
+  if (transfer && transfer.legacy && document.hidden) {
     transfer.paused = true;
     showPart(transfer.index);
   }
 });
+
+// Ссылка передаёт обе коллекции только в части после #.
+// Форматы: z — zlib/deflate, u — UTF-8 для браузеров без CompressionStream.
+const shareBase = $("site-link").href + "#s=";
+const packedLimit = 1200;
+const rawLimit = 262144;
+
+function readSnapshot(data) {
+  if (!Array.isArray(data) || data.length !== 2 ||
+      data.some(list => !Array.isArray(list) || !list.every(s => typeof s === "string" &&
+        s.trim() && s.length <= 4096 && !/[\u0000\r\n]/.test(s)))) {
+    throw new Error("Проверьте записи. Код содержит недопустимые строки.");
+  }
+  if (!(data[0].length + data[1].length)) throw new Error("Нет записей для передачи.");
+  return {history: data[0], journal: data[1]};
+}
+
+async function transformBytes(bytes, transform) {
+  const reader = new Blob([bytes]).stream().pipeThrough(transform).getReader();
+  const chunks = [];
+  let length = 0;
+  try {
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      length += value.length;
+      if (length > rawLimit) {
+        await reader.cancel();
+        throw new Error("Набор записей слишком большой.");
+      }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const output = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    output.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return output;
+}
+
+async function snapshotURL(snapshot) {
+  const data = [snapshot.history, snapshot.journal];
+  readSnapshot(data);
+  const plain = new TextEncoder().encode(JSON.stringify(data));
+  if (plain.length > rawLimit) return null;
+  let bytes = plain, format = "u";
+  if (typeof CompressionStream === "function") {
+    const packed = await transformBytes(plain, new CompressionStream("deflate"));
+    if (packed.length < plain.length) {
+      bytes = packed;
+      format = "z";
+    }
+  }
+  if (bytes.length > packedLimit) return null;
+  const encoded = btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  return shareBase + format + encoded;
+}
+
+async function decodeSnapshot(key) {
+  if (!/^[zu][A-Za-z0-9_-]{1,1600}$/.test(key)) throw new Error("Код повреждён. Считайте его ещё раз.");
+  const text = atob(key.slice(1).replace(/-/g,"+").replace(/_/g,"/"));
+  let bytes = Uint8Array.from(text, ch => ch.charCodeAt(0));
+  if (key[0] === "z") {
+    if (typeof DecompressionStream !== "function") {
+      throw new Error("Откройте ссылку в обновлённом браузере или выберите «По частям» на ПК.");
+    }
+    bytes = await transformBytes(bytes, new DecompressionStream("deflate"));
+  }
+  const json = new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+  return readSnapshot(JSON.parse(json));
+}
+
+let pendingImport = null;
+let importID = 0;
+async function previewSnapshot(key) {
+  const id = ++importID;
+  const originalSession = session;
+  let incoming;
+  try { incoming = await decodeSnapshot(key); }
+  catch (error) {
+    if (id !== importID || originalSession !== session) return;
+    if (session) $("notice").textContent = "Не удалось открыть данные. Повторите сканирование.";
+    else message(error.message.startsWith("Откройте ссылку") ? error.message :
+      "Код не прочитан. Откройте ссылку заново или отсканируйте код ещё раз.", true);
+    return;
+  }
+  if (id !== importID || originalSession !== session) return;
+  stopCamera();
+  session = null;
+  stopTransfer();
+  showHelp(false);
+  pendingImport = incoming;
+  show("import");
+  $("import-count").textContent = "История: " + incoming.history.length + " · Журнал: " + incoming.journal.length;
+  const entries = incoming.history.length ? incoming.history : incoming.journal;
+  $("import-lines").replaceChildren(...entries.slice(0,8).map(text => {
+    const li = document.createElement("li");
+    li.textContent = text;
+    return li;
+  }));
+  $("import-more").textContent = entries.length > 8 ? "Показаны первые 8 записей." : "";
+  const replacing = !!(records.history.length || records.journal.length);
+  $("import-warning").hidden = !replacing;
+  $("import-save").textContent = replacing ? $("replace").textContent : "Сохранить на телефоне";
+}
+
+function readIncomingLink() {
+  if (!location.hash.startsWith("#s=")) return;
+  const key = location.hash.slice(3);
+  try { history.replaceState(null, "", location.pathname + location.search); }
+  catch { /* Для локального файла некоторые браузеры запрещают замену адреса. */ }
+  previewSnapshot(key);
+}
+
+$("import-save").onclick = () => {
+  if (!pendingImport) return;
+  save(pendingImport);
+  pendingImport = null;
+  $("import-lines").replaceChildren();
+  show("calculator");
+  $("history").scrollTop = 0;
+  message(storageAvailable ? "Передача завершена" : "Записи доступны до закрытия страницы.");
+};
+$("import-cancel").onclick = () => {
+  ++importID;
+  pendingImport = null;
+  $("import-lines").replaceChildren();
+  show("calculator");
+};
+window.addEventListener("hashchange", readIncomingLink);
+readIncomingLink();
+
+async function selectFormat(legacy, recent = false) {
+  const active = transfer;
+  clearTimeout(active.timer);
+  const number = ++active.request;
+  active.legacy = legacy;
+  active.recent = recent;
+  $("one-mode").setAttribute("aria-pressed", String(!legacy));
+  $("series-mode").setAttribute("aria-pressed", String(legacy));
+  $("extra-controls").hidden = !legacy;
+  $("recent-send").hidden = true;
+  $("send-code").hidden = false;
+  $("send-speed").textContent = "";
+  $("send-label").textContent = "";
+  $("send-count").textContent = "";
+  if (legacy) {
+    $("send-tip").textContent = "На телефоне откройте сайт и нажмите «Принять с компьютера». Держите камеру наведённой до конца.";
+    active.paused = false;
+    showPart(0);
+    return;
+  }
+  $("send-tip").textContent = "На iPhone откройте обычную Камеру, наведите на код и нажмите на ссылку.";
+  const subset = recent ? latestCalculation(active.snapshot) : active.snapshot;
+  $("send-count").textContent = "История: " + subset.history.length + " · Журнал: " + subset.journal.length;
+  $("send-code").hidden = true;
+  $("send-code").width = 1;
+  $("send-label").textContent = "Готовим QR-код…";
+  try {
+    const url = await snapshotURL(subset);
+    if (transfer !== active || active.request !== number) return;
+    if (!url) throw new RangeError();
+    displayCode($("send-code"), url);
+    $("send-code").hidden = false;
+    $("send-label").textContent = recent ? "Последний расчёт" : "Один QR-код";
+    $("send-speed").textContent = "На телефоне проверьте записи и нажмите кнопку сохранения.";
+  } catch {
+    if (transfer !== active || active.request !== number) return;
+    $("send-label").textContent = "Все записи не помещаются в один код";
+    $("send-speed").textContent = "Для всей истории и журнала выберите «По частям».";
+  }
+  $("recent-send").hidden = active.snapshot.history.length < 1 ||
+    (active.snapshot.history.length === 1 && active.snapshot.journal.length <= 1);
+  $("recent-send").textContent = recent ? "Показать все записи" : "Только последний расчёт";
+}
+
+function latestCalculation(snapshot) {
+  const last = snapshot.history[snapshot.history.length - 1];
+  const journal = snapshot.journal.filter(line => line === "[INFO] " + last).slice(-1);
+  return {history:[last],journal};
+}
+
+$("one-mode").onclick = () => selectFormat(false);
+$("series-mode").onclick = () => selectFormat(true);
+$("recent-send").onclick = () => selectFormat(false,!transfer.recent);

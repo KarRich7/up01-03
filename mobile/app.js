@@ -28,7 +28,7 @@ function save(next) {
 }
 
 function show(name) {
-  for (const id of ["calculator", "scanner", "journal", "sender"]) $(id).hidden = name !== id;
+  for (const id of ["calculator", "scanner", "journal", "sender", "import"]) $(id).hidden = name !== id;
   window.scrollTo(0, 0);
 }
 
@@ -225,7 +225,15 @@ function scanImage(source,w,h) {
   if (!code) return;
   try {
     const raw = new TextDecoder("utf-8",{fatal:true}).decode(new Uint8Array(code.binaryData));
-    receive(JSON.parse(raw));
+    if (raw.startsWith(shareBase)) {
+      if (!session.readingLink) {
+        const currentSession = session;
+        session.readingLink = true;
+        previewSnapshot(raw.slice(shareBase.length)).finally(() => {
+          if (currentSession === session) currentSession.readingLink = false;
+        });
+      }
+    } else receive(JSON.parse(raw));
   } catch {
     $("notice").textContent = "Наведите камеру на код программы расчёта сметы.";
   }

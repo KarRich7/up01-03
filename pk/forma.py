@@ -1,3 +1,5 @@
+import base64
+import zlib
 from getpass import getuser
 import json
 import tkinter as tk
@@ -43,7 +45,7 @@ def load_history():
         history_status.config(text=status)
 
 
-def qr_picture(frame, parent):
+def qr_picture(frame, parent, max_size=400):
     try:
         import qrcode
     except ImportError as error:
@@ -63,7 +65,7 @@ def qr_picture(frame, parent):
     code = tk.PhotoImage(master=parent, width=size, height=size)
     rows = ["{" + " ".join("#000000" if bit else "#ffffff" for bit in row) + "}" for row in matrix]
     code.put(" ".join(rows))
-    return code.zoom(max(2, 400 // size))
+    return code.zoom(max(2, max_size // size))
 
 
 def open_phone_site():
@@ -91,6 +93,17 @@ def open_phone_site():
     popup.deiconify()
 
 
+def estimate_link(hist, log):
+    text = json.dumps([hist, log], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    if len(text) > 262144:
+        return None
+    content = zlib.compress(text, level=9)
+    if len(content) > 1200:
+        return None
+    token = base64.urlsafe_b64encode(content).decode("ascii").rstrip("=")
+    return "https://karrich7.github.io/up01-03/#s=z" + token
+
+
 def transfer_to_phone():
     try:
         frames = tuple(raschet.transfer_frames())
@@ -98,44 +111,109 @@ def transfer_to_phone():
         history_status.config(text="Не удалось прочитать историю или журнал")
         return
 
+    rows = {"history": [], "journal": []}
+    for _, piece in frames[1:-1]:
+        rows[piece["source"]].append(piece["text"])
+    history, journal = rows["history"], rows["journal"]
+    if not history and not journal:
+        history_status.config(text="Сначала выполните расчёт, затем начните передачу.")
+        return
+
     dialog = tk.Toplevel(window)
     dialog.title("Контур — передача на телефон")
-    dialog.resizable(False, False)
     dialog.transient(window)
+    dialog.resizable(False, False)
     dialog.configure(bg="white")
-    tk.Label(dialog, text="Передать на телефон", font=("Segoe UI", 15, "bold"), bg="white").pack(pady=(13, 1))
-    tk.Label(dialog, text="Код меняется каждые 2 секунды", font=("Segoe UI", 10), bg="white").pack()
-    blank = tk.PhotoImage(master=dialog, width=410, height=410)
-    image_label = tk.Label(dialog, bg="white", image=blank, borderwidth=0, width=410, height=410)
-    image_label.pack(padx=18, pady=(6, 2))
-    part_label = tk.Label(dialog, font=("Segoe UI", 15, "bold"), fg="#084f45", bg="white")
-    part_label.pack()
+    switch = tk.Frame(dialog, bg="white")
+    switch.pack(pady=(13, 6))
+    hint = tk.Label(dialog, text="", bg="white", font=("Segoe UI", 10), wraplength=480)
+    hint.pack()
+    side = max(270, min(470, window.winfo_screenheight() - 320))
+    screen = tk.Label(dialog, bg="white", borderwidth=0, width=side, height=side)
+    blank = tk.PhotoImage(master=dialog, width=side, height=side)
+    screen.configure(image=blank)
+    screen.pack(padx=20, pady=4)
+    subtitle = tk.Label(dialog, text="", font=("Segoe UI", 14, "bold"), fg="#084f45", bg="white", wraplength=470)
+    subtitle.pack()
+    summary = tk.Label(dialog, text="", bg="white", font=("Segoe UI", 10))
+    summary.pack()
+    options = tk.Frame(dialog, bg="white")
+    options.pack(pady=(9, 15))
     timer = None
 
-    def stop():
+    def cancel_timer():
+        nonlocal timer
         if timer is not None:
             dialog.after_cancel(timer)
+            timer = None
+
+    def stop():
+        cancel_timer()
         dialog.destroy()
         transfer_button.config(state="normal")
 
-    def show_frame(index):
-        nonlocal timer
-        label, frame = frames[index]
+    def draw(value):
         try:
-            image = qr_picture(frame, dialog)
+            code = qr_picture(value, dialog, side)
         except (RuntimeError, ValueError) as error:
-            stop()
-            history_status.config(text=str(error))
-            return
-        image_label.config(image=image)
-        image_label.image = image
-        part_label.config(text=label)
-        timer = dialog.after(2000, show_frame, (index + 1) % len(frames))
+            screen.config(image=blank)
+            screen.image = blank
+            subtitle.config(text=str(error))
+            return False
+        screen.config(image=code)
+        screen.image = code
+        return True
+
+    def choose(split):
+        cancel_timer()
+        single_button.config(state="normal" if split else "disabled")
+        loop_button.config(state="disabled" if split else "normal")
+        limited.pack_forget()
+
+    def single(last_only=False):
+        choose(False)
+        selected = history
+        notes = journal
+        if last_only and history:
+            selected = history[-1:]
+            notes = [x for x in journal if x == "[INFO] " + selected[0]][-1:]
+        hint.config(text="На iPhone откройте обычную Камеру. Наведите её на код и нажмите ссылку.")
+        link = estimate_link(selected, notes)
+        if link is None:
+            screen.config(image=blank)
+            screen.image = blank
+            subtitle.config(text="Все записи не помещаются в один код")
+            summary.config(text="Для всей истории и журнала выберите «По частям».")
+        elif draw(link):
+            subtitle.config(text="Последний расчёт" if last_only else "Один QR-код")
+            summary.config(text=f"История: {len(selected)} · Журнал: {len(notes)}")
+        if history and (len(history) > 1 or len(journal) > 1):
+            limited.config(text="Показать все записи" if last_only else "Только последний расчёт",
+                           command=lambda: single(not last_only))
+            limited.pack(side="left", before=close, padx=4)
+
+    def repeat(index=0):
+        nonlocal timer
+        if index == 0:
+            choose(True)
+            hint.config(text="На телефоне откройте сайт и нажмите «Принять с компьютера».")
+            summary.config(text="Код меняется каждые 2 секунды. После конца показ повторится.")
+        label, frame = frames[index]
+        if draw(frame):
+            subtitle.config(text=label)
+            timer = dialog.after(2000, repeat, (index + 1) % len(frames))
 
     transfer_button.config(state="disabled")
     dialog.protocol("WM_DELETE_WINDOW", stop)
-    tk.Button(dialog, text="Остановить передачу", command=stop).pack(pady=(11, 16))
-    show_frame(0)
+    dialog.bind("<Escape>", lambda event: stop())
+    single_button = tk.Button(switch, text="Один QR", command=single, width=16)
+    single_button.pack(side="left", padx=4)
+    loop_button = tk.Button(switch, text="По частям", command=repeat, width=16)
+    loop_button.pack(side="left", padx=4)
+    limited = tk.Button(options)
+    close = tk.Button(options, text="Закрыть", command=stop)
+    close.pack(side="left", padx=4)
+    single()
 
 
 window = tk.Tk()
